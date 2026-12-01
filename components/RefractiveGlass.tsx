@@ -27,11 +27,15 @@ void main(){
 
 export function RefractiveGlass() {
  useEffect(()=>{
+  // One GPU context shared by every card avoids browser context limits farther down the page.
+  const surface=document.createElement("canvas");
+  const shared=surface.getContext("webgl",{alpha:true,premultipliedAlpha:false,antialias:true,preserveDrawingBuffer:true});
+  if(!shared)return;
   const states: {el:HTMLElement;canvas:HTMLCanvasElement;gl:WebGLRenderingContext;source:HTMLCanvasElement;ctx:CanvasRenderingContext2D;texture:WebGLTexture;program:WebGLProgram}[]=[];
   const compile=(gl:WebGLRenderingContext,type:number,code:string)=>{const shader=gl.createShader(type)!;gl.shaderSource(shader,code);gl.compileShader(shader);return shader;};
   document.querySelectorAll<HTMLElement>(".water-glass").forEach(el=>{
    const canvas=document.createElement("canvas");canvas.className="liquid-lens";canvas.setAttribute("aria-hidden","true");
-   const gl=canvas.getContext("webgl",{alpha:true,premultipliedAlpha:false,antialias:true});
+   const gl=shared;
    const source=document.createElement("canvas"),ctx=source.getContext("2d");if(!gl||!ctx)return;
    const program=gl.createProgram()!;gl.attachShader(program,compile(gl,gl.VERTEX_SHADER,vertex));gl.attachShader(program,compile(gl,gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);
    if(!gl.getProgramParameter(program,gl.LINK_STATUS))return;
@@ -94,13 +98,17 @@ export function RefractiveGlass() {
      for(const image of scenery){const b=image.getBoundingClientRect();if(b.right<r.left-pad||b.left>r.right+pad||b.bottom<r.top-pad||b.top>r.bottom+pad||!image.width||!image.height)continue;
       try{s.ctx.drawImage(image,b.left-r.left+pad,b.top-r.top+pad,b.width,b.height);}catch{}
      }
-     const gl=s.gl;gl.useProgram(s.program);gl.viewport(0,0,w,h);gl.bindTexture(gl.TEXTURE_2D,s.texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,s.source);
+     const gl=s.gl;
+     if(surface.width!==w||surface.height!==h){surface.width=w;surface.height=h;}
+     gl.useProgram(s.program);gl.viewport(0,0,w,h);gl.bindTexture(gl.TEXTURE_2D,s.texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,s.source);
      gl.uniform2f(gl.getUniformLocation(s.program,"size"),w,h);gl.uniform1f(gl.getUniformLocation(s.program,"padding"),pad);gl.drawArrays(gl.TRIANGLES,0,6);
+     const output=s.canvas.getContext("2d");
+     if(output){output.clearRect(0,0,w,h);output.drawImage(surface,0,0,w,h);}
     }
    }
    frame=requestAnimationFrame(draw);
   };frame=requestAnimationFrame(draw);
-  return()=>{cancelAnimationFrame(frame);for(const s of states){s.canvas.remove();s.el.classList.remove("has-liquid-lens");s.gl.deleteTexture(s.texture);s.gl.deleteProgram(s.program);s.gl.getExtension("WEBGL_lose_context")?.loseContext();}};
+  return()=>{cancelAnimationFrame(frame);for(const s of states){s.canvas.remove();s.el.classList.remove("has-liquid-lens");s.gl.deleteTexture(s.texture);s.gl.deleteProgram(s.program);}shared.getExtension("WEBGL_lose_context")?.loseContext();};
  },[]);
  return null;
 }

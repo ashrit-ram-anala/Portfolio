@@ -66,7 +66,7 @@ export function Education() {
             <div>
               <h3 className="edu-school">{education.school}</h3>
               <p className="edu-degree">{education.degree} · {education.honors}</p>
-              <p className="edu-college">{education.college}</p>
+              <p className="edu-college">{education.college} · 2024–2027</p>
             </div>
           </header>
           <div className="edu-details">
