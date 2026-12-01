@@ -1,3 +1,4 @@
+import { RefractiveGlass } from "@/components/RefractiveGlass";
 import { Contact, Education, Experience, Intro, Projects, Stack } from "@/components/Sections";
 import { CraneDrop } from "@/components/CraneDrop";
 import { HammerheadChase } from "@/components/HammerheadChase";
@@ -13,6 +14,7 @@ export default function Home() {
   return (
     <main id="top" className="ocean">
       <OceanInteractions />
+      <RefractiveGlass />
       <div className="surface-world">
         <CraneDrop />
         <div className="habitat sky">
