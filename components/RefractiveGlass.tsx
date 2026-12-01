@@ -76,6 +76,21 @@ export function RefractiveGlass() {
       gradient.addColorStop(1,variable("--deep-water-surface","#103e50"));
      }
      s.ctx.fillStyle=gradient;s.ctx.fillRect(0,0,s.source.width,s.source.height);
+     if(habitat?.classList.contains("deep-water")){
+      // Match the blue radial illumination and its vertical fade from .deep-water::after.
+      const left=bounds.left-r.left+pad;
+      s.ctx.save();
+      s.ctx.translate(left,start);s.ctx.scale(bounds.width,bounds.height);
+      const glow=s.ctx.createRadialGradient(.75,.28,0,.75,.28,.85);
+      glow.addColorStop(0,"#2c517a76");glow.addColorStop(.6,"#2c517a00");
+      s.ctx.restore();s.ctx.fillStyle=glow;
+      for(let y=0;y<s.source.height;y+=2){
+       const depth=(y-start)/bounds.height;
+       s.ctx.globalAlpha=Math.max(0,Math.min(1,depth/.18,(1-depth)/.38));
+       s.ctx.fillRect(0,y,s.source.width,2);
+      }
+      s.ctx.globalAlpha=1;
+     }
      for(const image of scenery){const b=image.getBoundingClientRect();if(b.right<r.left-pad||b.left>r.right+pad||b.bottom<r.top-pad||b.top>r.bottom+pad||!image.width||!image.height)continue;
       try{s.ctx.drawImage(image,b.left-r.left+pad,b.top-r.top+pad,b.width,b.height);}catch{}
      }
