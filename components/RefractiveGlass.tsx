@@ -42,15 +42,31 @@ export function RefractiveGlass() {
    if(!gl.getProgramParameter(program,gl.LINK_STATUS))return;
    gl.useProgram(program);const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);
    const position=gl.getAttribLocation(program,"position");gl.enableVertexAttribArray(position);gl.vertexAttribPointer(position,2,gl.FLOAT,false,0,0);
-   const texture=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+   const texture=gl.createTexture()!;gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
    el.prepend(canvas);el.classList.add("has-liquid-lens");states.push({el,canvas,gl,source,ctx,texture,program});
   });
+  const clipped = new Map<HTMLCanvasElement,string>();
   let frame=0,last=0;
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   const draw=(now:number)=>{
    if(now-last>(reduced.matches?250:50)){
     last=now;
     const scenery=Array.from(document.querySelectorAll<HTMLCanvasElement>("canvas:not(.liquid-lens):not(.sand-drawing):not(.bioluminescence)"));
+    // Hide originals only beneath lenses. drawImage still reads their unmasked pixels,
+    // so each creature is displayed once: normally outside, refracted inside.
+    for (const image of scenery) {
+      const b=image.getBoundingClientRect();if(!b.width||!b.height)continue;
+      let path=`M0 0H${b.width}V${b.height}H0Z`;
+      for(const state of states){
+        const r=state.el.getBoundingClientRect();
+        if(r.right<=b.left||r.left>=b.right||r.bottom<=b.top||r.top>=b.bottom)continue;
+        const x=r.left-b.left,y=r.top-b.top,w=r.width,h=r.height,a=Math.min(20,w/2,h/2);
+        path+=`M${x+a} ${y}H${x+w-a}Q${x+w} ${y} ${x+w} ${y+a}V${y+h-a}Q${x+w} ${y+h} ${x+w-a} ${y+h}H${x+a}Q${x} ${y+h} ${x} ${y+h-a}V${y+a}Q${x} ${y} ${x+a} ${y}Z`;
+      }
+      if(!clipped.has(image))clipped.set(image,image.style.clipPath);
+      const value=`path(evenodd, "${path}")`;
+      if(image.style.clipPath!==value)image.style.clipPath=value;
+    }
     for(const s of states){
      const r=s.el.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight||!r.width||!r.height)continue;
      const pad=40,w=Math.round(r.width),h=Math.round(r.height);
@@ -71,7 +87,7 @@ export function RefractiveGlass() {
    }
    frame=requestAnimationFrame(draw);
   };frame=requestAnimationFrame(draw);
-  return()=>{cancelAnimationFrame(frame);for(const s of states){s.canvas.remove();s.el.classList.remove("has-liquid-lens");s.gl.deleteTexture(s.texture);s.gl.deleteProgram(s.program);}shared.getExtension("WEBGL_lose_context")?.loseContext();};
+  return()=>{cancelAnimationFrame(frame);for(const [image,original] of clipped)image.style.clipPath=original;for(const s of states){s.canvas.remove();s.el.classList.remove("has-liquid-lens");s.gl.deleteTexture(s.texture);s.gl.deleteProgram(s.program);}shared.getExtension("WEBGL_lose_context")?.loseContext();};
  },[]);
  return null;
 }
