@@ -19,10 +19,11 @@ void main(){
  vec2 dimensions=size+padding*2.;
  vec2 sampleUV=(uv*size+padding)/dimensions;
  vec2 offset=bend/dimensions;
- vec3 color=texture2D(scene,sampleUV+offset).rgb;
+ vec4 sampled=texture2D(scene,sampleUV+offset);
+ vec3 color=sampled.rgb;
  float light=pow(rim,9.)*(.16+.2*max(0.,dot(n,normalize(vec2(-1.,1.)))));
  color=mix(color,vec3(.92,.98,1.),light);
- gl_FragColor=vec4(color,edge);
+ gl_FragColor=vec4(color,edge*sampled.a);
 }`;
 
 export function RefractiveGlass() {
@@ -54,47 +55,9 @@ export function RefractiveGlass() {
      const r=s.el.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight||!r.width||!r.height)continue;
      const pad=40,w=Math.round(r.width),h=Math.round(r.height);
      if(s.canvas.width!==w||s.canvas.height!==h){s.canvas.width=w;s.canvas.height=h;s.source.width=w+pad*2;s.source.height=h+pad*2;}
-     const night=document.documentElement.dataset.oceanNight==="true";
-     const habitat=s.el.closest<HTMLElement>(".habitat");
-     const bounds=habitat?.getBoundingClientRect() ?? r;
-     const style=habitat?getComputedStyle(habitat):getComputedStyle(s.el);
-     const variable=(name:string,fallback:string)=>style.getPropertyValue(name).trim()||fallback;
-     // Use one continuous world-space gradient, not a fresh gradient inside each card.
-     const start=bounds.top-r.top+pad;
-     const gradient=s.ctx.createLinearGradient(0,start,0,start+bounds.height);
-     if(habitat?.classList.contains("deep-water")){
-      gradient.addColorStop(0,variable("--deep-water-surface","#103e50"));
-      gradient.addColorStop(.55,"#102538");
-      gradient.addColorStop(1,variable("--deep-water-floor","#101f2c"));
-     }else if(habitat?.classList.contains("lake")){
-      const waterline=parseFloat(style.getPropertyValue("--waterline"))||160;
-      const stop=(y:number,color:string)=>gradient.addColorStop(Math.max(0,Math.min(1,y/bounds.height)),color);
-      stop(0,variable("--horizon","#b4d2c9"));
-      if(night){stop(waterline,"#405b72");stop(bounds.height*.48,"#416d75");stop(bounds.height*.78,"#355f69");}
-      else{stop(48,"#cbded7");stop(waterline,"#b4d2c9");stop(waterline+80,"#93c0b9");stop(bounds.height*.54,"#bcdccc");stop(bounds.height-95,"#9cc9bd");}
-      stop(bounds.height,variable("--open-water-surface","#85b7ae"));
-     }else{
-      gradient.addColorStop(0,variable("--open-water-surface","#85b7ae"));
-      if(night){gradient.addColorStop(.22,"#2e5965");gradient.addColorStop(.48,"#244e5d");gradient.addColorStop(.73,"#194454");}
-      else{gradient.addColorStop(Math.min(.1,65/bounds.height),"#6ba49f");gradient.addColorStop(Math.min(.2,145/bounds.height),"#438388");gradient.addColorStop(Math.min(.3,224/bounds.height),"#286671");gradient.addColorStop(.65,"#185661");}
-      gradient.addColorStop(1,variable("--deep-water-surface","#103e50"));
-     }
-     s.ctx.fillStyle=gradient;s.ctx.fillRect(0,0,s.source.width,s.source.height);
-     if(habitat?.classList.contains("deep-water")){
-      // Match the blue radial illumination and its vertical fade from .deep-water::after.
-      const left=bounds.left-r.left+pad;
-      s.ctx.save();
-      s.ctx.translate(left,start);s.ctx.scale(bounds.width,bounds.height);
-      const glow=s.ctx.createRadialGradient(.75,.28,0,.75,.28,.85);
-      glow.addColorStop(0,"#2c517a76");glow.addColorStop(.6,"#2c517a00");
-      s.ctx.restore();s.ctx.fillStyle=glow;
-      for(let y=0;y<s.source.height;y+=2){
-       const depth=(y-start)/bounds.height;
-       s.ctx.globalAlpha=Math.max(0,Math.min(1,depth/.18,(1-depth)/.38));
-       s.ctx.fillRect(0,y,s.source.width,2);
-      }
-      s.ctx.globalAlpha=1;
-     }
+     // Keep the actual CSS ocean visible. An opaque reconstruction was darkening
+     // Education and Stack once the first GPU frame replaced the native background.
+     s.ctx.clearRect(0,0,s.source.width,s.source.height);
      for(const image of scenery){const b=image.getBoundingClientRect();if(b.right<r.left-pad||b.left>r.right+pad||b.bottom<r.top-pad||b.top>r.bottom+pad||!image.width||!image.height)continue;
       try{s.ctx.drawImage(image,b.left-r.left+pad,b.top-r.top+pad,b.width,b.height);}catch{}
      }
