@@ -185,6 +185,31 @@
   pointer-events: none;
 }
 .lake .wildlife { top: var(--waterline); }
+.driftwood-cover {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 8px 0 0;
+  border: 0;
+  background: none;
+  visibility: hidden;
+  transform-origin: 22px 38px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.driftwood-cover:focus { outline: none; }
+.driftwood-cover:active { cursor: grabbing; }
+.driftwood-cover img {
+  border-radius: 1px;
+  box-shadow: 0 1px 2px #152e3066;
+}
+.driftwood-cover:is(:hover, :focus-visible) img { filter: brightness(1.18); }
 .lake .sec {
   padding-top: calc(var(--ridge-height) + clamp(45px, 6vw, 72px));
   padding-bottom: clamp(34px, 4vw, 58px);
@@ -243,6 +268,7 @@
 @media (hover: hover) and (min-width: 641px) {
   .proj-shot {
     position: absolute;
+    z-index: 2; /* Keep the preview above the glass rim and row content. */
     display: block;
     right: 106px;
     top: 50%;

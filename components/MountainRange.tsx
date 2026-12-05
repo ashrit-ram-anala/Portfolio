@@ -1,6 +1,9 @@
 "use client";
 
 import { seasonForMonth, type Season } from "@/lib/seasons";
+import { useCallback, useRef } from "react";
+import { driftwoodTracks } from "./driftwoodTracks";
+import { useDriftwoodAudio } from "./useDriftwoodAudio";
 import { LandscapeCanvas } from "./LandscapeCanvas";
 
 const CELL = 8;
@@ -23,6 +26,127 @@ function grain(col: number, row: number) {
 
 function shoreHeight(x: number, ridgeHeight: number) {
   return Math.round((ridgeHeight * .88 + Math.sin(x / 109) * 3 + Math.sin(x / 43) * 2) / 3) * 3;
+}
+
+const DRIFTWOOD = [
+  { length: 35, thickness: 6, fork: .35, depth: 23, angle: -.10 },
+  { length: 27, thickness: 5, fork: 0, depth: 35, angle: .16 },
+  { length: 43, thickness: 7, fork: .72, depth: 43, angle: .04 },
+];
+
+type PositionCover = (track: number, x: number, y: number, angle: number, visible: boolean) => void;
+type Drift = { x: number; speed: number; wait: number; grip: number };
+const entry = -64;
+const driftSpeed = () => 13 + Math.random() * 7;
+const carrierCount = DRIFTWOOD.length;
+const maxLogs = 4;
+
+function startDrift(width: number) {
+  const positions = [width * (.24 + Math.random() * .35), entry, entry];
+  for (let index = positions.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [positions[index], positions[other]] = [positions[other], positions[index]];
+  }
+  return [...positions, entry].map((x) => ({
+    x,
+    speed: driftSpeed(),
+    wait: x === entry ? .5 + Math.random() * 5 : 0,
+    grip: 0,
+  }));
+}
+
+function paintDriftwood(ctx: CanvasRenderingContext2D, width: number, ridgeHeight: number, time: number, positionCover: PositionCover, still: boolean, drift: Drift[], delta: number, held: number | null) {
+  const night = document.documentElement.dataset.oceanNight === "true";
+  const spacing = Math.min(120, width * .28);
+
+  for (let index = 0; index < maxLogs; index++) {
+    const log = DRIFTWOOD[index % carrierCount];
+    const hasCover = index < carrierCount;
+    const holding = hasCover && held === index;
+    const motion = drift[index];
+    if (!still) {
+      const gripTarget = holding ? 1 : 0;
+      const easing = 1 - Math.exp(-delta / (holding ? .12 : .26));
+      motion.grip += (gripTarget - motion.grip) * easing;
+      if (Math.abs(gripTarget - motion.grip) < .002) motion.grip = gripTarget;
+      if (motion.wait > 0) {
+        motion.wait -= delta;
+      } else if (motion.x > entry || drift.every((other, slot) =>
+        slot === held || other === motion || other.x === entry || other.x >= entry + spacing
+      )) {
+        const nextX = motion.x + motion.speed * (1 - motion.grip) * delta;
+        const lead = drift.reduce((nearest, other, slot) =>
+          slot !== held && other.x > motion.x ? Math.min(nearest, other.x) : nearest, Infinity);
+        motion.x = Math.max(motion.x, Math.min(nextX, lead - spacing));
+        if (!holding && motion.x > width + 28) {
+          motion.x = entry;
+          motion.speed = driftSpeed();
+          motion.wait = 1 + Math.random() * 5;
+        }
+      }
+    }
+    const { length, thickness, fork } = log;
+    const x = still
+      ? width * (index + 1) / (maxLogs + 1) - length / 2
+      : motion.x + Math.sin(time * 1.1 + index) * (.8 + 2 * motion.grip);
+    const y = ridgeHeight * .88 + log.depth + Math.sin(time * 1.65 + index * 2) * 1.8;
+    const angle = log.angle + Math.sin(time * 1.2 + index) * .055;
+    if (hasCover) positionCover(index, x + length / 2, y, angle, x + length > 0 && x < width);
+    if (x < -length - 8 || x > width + 18) continue;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.ellipse(length * .35, 1.5, length * .75, 2.7, 0, .18, Math.PI * .93);
+    ctx.strokeStyle = night ? "#a2c3bd3b" : "#edf4e660";
+    ctx.lineWidth = .7;
+    ctx.stroke();
+
+    ctx.translate(length / 2, 0);
+    ctx.rotate(angle);
+    ctx.translate(-length / 2, 0);
+    const bark = ctx.createLinearGradient(0, -thickness, 0, 2);
+    bark.addColorStop(0, night ? "#9a8b74" : "#a39780");
+    bark.addColorStop(.55, night ? "#6c6253" : "#776a56");
+    bark.addColorStop(1, night ? "#3c4a46" : "#526d60");
+    ctx.fillStyle = bark;
+    ctx.beginPath();
+    ctx.moveTo(1.5, -thickness + .3);
+    ctx.quadraticCurveTo(length * .22, -thickness - .5, length * .55, -thickness * .88);
+    ctx.lineTo(length - 2, -thickness);
+    ctx.lineTo(length, -1);
+    ctx.lineTo(length - 1.5, 1);
+    ctx.quadraticCurveTo(length * .33, 1.8, 1.5, 1);
+    ctx.quadraticCurveTo(-1, -.4, 1.5, -thickness + .3);
+    ctx.fill();
+
+    ctx.fillStyle = night ? "#9c8a70" : "#ac9778";
+    ctx.beginPath();
+    ctx.ellipse(1.5, (1 - thickness) / 2, 1.4, thickness / 2, -.16, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (fork) {
+      ctx.fillStyle = bark;
+      const branchX = length * fork;
+      ctx.beginPath();
+      ctx.moveTo(branchX - 2, -.7);
+      ctx.lineTo(branchX + 1, -thickness - 2);
+      ctx.lineTo(branchX + 3, -thickness - 2.8);
+      ctx.lineTo(branchX + 1.5, -1.3);
+      ctx.fill();
+    }
+
+    // Broken grain and a small exposed end catch the light.
+    ctx.strokeStyle = night ? "#c1ad896b" : "#d6c3a68c";
+    ctx.lineWidth = .65;
+    ctx.beginPath();
+    ctx.moveTo(length * .22, -.9);
+    ctx.quadraticCurveTo(length * .35, -2, length * .53, -1.5);
+    ctx.moveTo(length - 2, -thickness + .6);
+    ctx.lineTo(length - 1.2, -.1);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function paintSkier(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, variant: number) {
@@ -65,7 +189,7 @@ function paintSkier(ctx: CanvasRenderingContext2D, x: number, y: number, time: n
   block(-5 - Math.round(phase * 7), 7 - Math.round(Math.sin(phase * Math.PI) * 3), 2, 1, "#f4f8f6");
 }
 
-function paintMountains(ctx: CanvasRenderingContext2D, width: number, height: number, time: number) {
+function paintMountains(ctx: CanvasRenderingContext2D, width: number, height: number, time: number, positionCover: PositionCover, still: boolean, drift: Drift[], delta: number, held: number | null) {
   ctx.clearRect(0, 0, width, height);
   const ridgeHeight = height - 42;
   const season = (document.documentElement.dataset.oceanSeason ?? seasonForMonth(new Date().getMonth())) as Season;
@@ -145,6 +269,9 @@ function paintMountains(ctx: CanvasRenderingContext2D, width: number, height: nu
     ctx.fillRect(Math.round(x / 2) * 2, y, dash, 2);
   }
 
+  ctx.globalAlpha = 1;
+  paintDriftwood(ctx, width, ridgeHeight, time, positionCover, still, drift, delta, held);
+
   // Light spindrift moves over the snowy ridge rather than moving the terrain.
   for (let i = 0; i < 30; i++) {
     const drift = (grain(i, 91) + time * (.028 + grain(i, 22) * .02)) % 1;
@@ -159,5 +286,83 @@ function paintMountains(ctx: CanvasRenderingContext2D, width: number, height: nu
 }
 
 export function MountainRange() {
-  return <LandscapeCanvas className="mountains" paint={paintMountains} />;
+  const covers = useRef<(HTMLButtonElement | null)[]>([]);
+  const reducedMotion = useRef<MediaQueryList | null>(null);
+  const { audio, held, hold, release, ended } = useDriftwoodAudio();
+  const drift = useRef<Drift[] | null>(null);
+  const previousTime = useRef(0);
+
+  const paint = useCallback((ctx: CanvasRenderingContext2D, width: number, height: number, time: number) => {
+    reducedMotion.current ??= window.matchMedia("(prefers-reduced-motion: reduce)");
+    drift.current ??= startDrift(width);
+    const delta = Math.max(0, time - previousTime.current);
+    previousTime.current = time;
+    paintMountains(ctx, width, height, time, (index, x, y, angle, visible) => {
+      const cover = covers.current[index];
+      if (!cover) return;
+      cover.style.transform = `translate(${x - 22}px, ${y - 38}px) rotate(${angle}rad)`;
+      const available = visible || cover === document.activeElement;
+      cover.style.visibility = available ? "visible" : "hidden";
+      cover.tabIndex = available ? 0 : -1;
+    }, reducedMotion.current.matches, drift.current, delta, held.current);
+  }, [held]);
+
+  return (
+    <>
+      <LandscapeCanvas className="mountains" paint={paint} />
+      {driftwoodTracks.map((record, index) => (
+        <button
+          key={record.id}
+          type="button"
+          className="driftwood-cover"
+          ref={(button) => { covers.current[index] = button; }}
+          tabIndex={-1}
+          aria-label={`Play ${record.song} by ${record.artist}`}
+          onContextMenu={(event) => event.preventDefault()}
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse") hold(index);
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") release(index);
+          }}
+          onPointerDown={(event) => {
+            if (event.button !== 0 || !event.isPrimary) return;
+            if (event.pointerType === "mouse") {
+              hold(index);
+              return;
+            }
+            event.currentTarget.setPointerCapture(event.pointerId);
+            hold(index);
+          }}
+          onLostPointerCapture={() => release(index)}
+          onPointerUp={(event) => {
+            if (event.pointerType !== "mouse") release(index);
+          }}
+          onPointerCancel={() => release(index)}
+          onKeyDown={(event) => {
+            if (event.key !== " " && event.key !== "Enter") return;
+            event.preventDefault();
+            if (!event.repeat) hold(index);
+          }}
+          onKeyUp={(event) => {
+            if (event.key !== " " && event.key !== "Enter") return;
+            event.preventDefault();
+            release(index);
+          }}
+          onBlur={() => release(index)}
+        >
+          <img src={record.cover} alt="" width={15} height={15} draggable={false} />
+        </button>
+      ))}
+      {driftwoodTracks.map((record, index) => (
+        <audio
+          key={record.id}
+          ref={(player) => { audio.current[index] = player; }}
+          src={record.audio}
+          preload="auto"
+          onEnded={() => { if (held.current === index) ended(); }}
+        />
+      ))}
+    </>
+  );
 }
